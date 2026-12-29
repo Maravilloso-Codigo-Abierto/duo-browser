@@ -1,4 +1,0 @@
-Target dependency graph (2 targets)
-Target 'AllExcludingTests' in project 'Aggregate'
-➜ Explicit dependency on target 'DuoBrowser-product' in project 'DuoBrowser'
-Target 'DuoBrowser-product' in project 'DuoBrowser' (no dependencies)
