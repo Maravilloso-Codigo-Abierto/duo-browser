@@ -31,16 +31,14 @@ struct ContentView: View {
                 Toggle("Sync Nav", isOn: $store.syncNavigation)
                 Toggle("Sync Scroll", isOn: $store.syncScroll)
                 Toggle("Separate Sessions", isOn: $store.separateSessions)
+                Button("Swap") { store.swapPanes.toggle() }
             }
             .padding(8)
 
             Divider()
 
             HSplitView {
-                WebViewWrapper(webView: store.desktopWebView)
-                    .frame(minWidth: 300)
-
-                if store.showMobile {
+                if store.showMobile && store.swapPanes {
                     ZStack {
                         Color.black
                         WebViewWrapper(webView: store.mobileWebView)
@@ -48,6 +46,22 @@ struct ContentView: View {
                             .frame(maxHeight: .infinity)
                     }
                     .frame(minWidth: store.devicePreset.size.width)
+                } else {
+                    WebViewWrapper(webView: store.desktopWebView)
+                        .frame(minWidth: 300)
+                }
+
+                if store.showMobile && !store.swapPanes {
+                    ZStack {
+                        Color.black
+                        WebViewWrapper(webView: store.mobileWebView)
+                            .frame(width: store.devicePreset.size.width)
+                            .frame(maxHeight: .infinity)
+                    }
+                    .frame(minWidth: store.devicePreset.size.width)
+                } else if store.showMobile && store.swapPanes {
+                    WebViewWrapper(webView: store.desktopWebView)
+                        .frame(minWidth: 300)
                 }
             }
         }

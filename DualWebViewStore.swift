@@ -30,6 +30,7 @@ final class DualWebViewStore: ObservableObject {
     @Published var syncScroll: Bool = false
     @Published var devicePreset: DevicePreset = .iPhone15Pro
     @Published var activePane: Pane = .desktop
+    @Published var swapPanes: Bool = false
 
     @Published var desktopWebView: WKWebView
     @Published var mobileWebView: WKWebView
