@@ -10,12 +10,21 @@ It shows a Desktop view and a Mobile view side by side in one window.
 
 ## How to Run
 
+### Option A: Open the Swift package in Xcode (recommended)
+
+1. Open Xcode.
+2. Choose **File > Open**.
+3. Select the folder that contains `Package.swift`.
+4. Press **Run** (or `Cmd + R`).
+
+### Option B: Create a new Xcode app project
+
 1. Open Xcode.
 2. Choose **File > New > Project**.
 3. Pick **macOS > App**, then set the interface to **SwiftUI** and the language to **Swift**.
 4. Name the project `DuoBrowser` and save it.
-5. Delete the default `ContentView.swift` and `DuoBrowserApp.swift` files that Xcode created.
-6. Drag the four files from this folder into the project navigator:
+5. Delete the default `ContentView.swift` and app file that Xcode created.
+6. Drag these files into the project navigator:
    - `App.swift`
    - `ContentView.swift`
    - `DualWebViewStore.swift`
