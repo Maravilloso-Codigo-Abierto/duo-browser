@@ -1,0 +1,58 @@
+import SwiftUI
+
+struct ContentView: View {
+    @StateObject private var store = DualWebViewStore()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Button(action: store.goBack) {
+                    Image(systemName: "chevron.left")
+                }
+                Button(action: store.goForward) {
+                    Image(systemName: "chevron.right")
+                }
+                Button(action: store.reload) {
+                    Image(systemName: "arrow.clockwise")
+                }
+
+                TextField("URL", text: $store.urlText)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { store.loadAddressBar() }
+
+                Picker("Device", selection: $store.devicePreset) {
+                    ForEach(DevicePreset.allCases) { preset in
+                        Text(preset.rawValue).tag(preset)
+                    }
+                }
+                .frame(width: 150)
+
+                Toggle("Mobile", isOn: $store.showMobile)
+                Toggle("Sync Nav", isOn: $store.syncNavigation)
+                Toggle("Sync Scroll", isOn: $store.syncScroll)
+                Toggle("Separate Sessions", isOn: $store.separateSessions)
+            }
+            .padding(8)
+
+            Divider()
+
+            HSplitView {
+                WebViewWrapper(webView: store.desktopWebView)
+                    .frame(minWidth: 300)
+
+                if store.showMobile {
+                    ZStack {
+                        Color.black
+                        WebViewWrapper(webView: store.mobileWebView)
+                            .frame(width: store.devicePreset.size.width)
+                            .frame(maxHeight: .infinity)
+                    }
+                    .frame(minWidth: store.devicePreset.size.width)
+                }
+            }
+        }
+        .onChange(of: store.separateSessions) { _, _ in
+            store.rebuildMobile()
+        }
+    }
+}
