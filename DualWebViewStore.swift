@@ -31,6 +31,7 @@ final class DualWebViewStore: ObservableObject {
     @Published var devicePreset: DevicePreset = .iPhone15Pro
     @Published var activePane: Pane = .desktop
     @Published var swapPanes: Bool = false
+    var addressBarFocused: Bool = false
 
     @Published var desktopWebView: WKWebView
     @Published var mobileWebView: WKWebView
@@ -164,7 +165,7 @@ final class DualWebViewStore: ObservableObject {
     }
 
     func handleDidCommit(_ webView: WKWebView, navigation: WKNavigation!) {
-        if let url = webView.url {
+        if let url = webView.url, !addressBarFocused {
             urlText = url.absoluteString
         }
         guard syncNavigation, !isSyncingNavigation else { return }
@@ -181,7 +182,7 @@ final class DualWebViewStore: ObservableObject {
             isSyncingNavigation = false
             syncTarget = nil
         }
-        if let url = webView.url {
+        if let url = webView.url, !addressBarFocused {
             urlText = url.absoluteString
         }
     }

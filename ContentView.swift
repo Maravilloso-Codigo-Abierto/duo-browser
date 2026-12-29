@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @StateObject private var store = DualWebViewStore()
+    @FocusState private var addressBarFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,6 +19,10 @@ struct ContentView: View {
 
                 TextField("URL", text: $store.urlText)
                     .textFieldStyle(.roundedBorder)
+                    .focused($addressBarFocused)
+                    .onChange(of: addressBarFocused) { _, focused in
+                        store.addressBarFocused = focused
+                    }
                     .onSubmit { store.loadAddressBar() }
 
                 Picker("Device", selection: $store.devicePreset) {
