@@ -34,6 +34,13 @@ It shows a Desktop view and a Mobile view side by side in one window.
 
 The app opens one window with the Desktop pane on the left and the Mobile pane on the right.
 
+### Build from the terminal
+
+```sh
+swift build
+.build/debug/DuoBrowser
+```
+
 ## Notes
 
 - No third-party packages are used.
