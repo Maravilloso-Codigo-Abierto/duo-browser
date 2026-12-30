@@ -13,7 +13,6 @@ let package = Package(
                 "AGENTS.md",
                 "LICENSE",
                 ".github",
-                ".cloud-attachments",
                 "Scripts",
                 "dist",
                 "Tests"
