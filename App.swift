@@ -129,5 +129,13 @@ struct DuoBrowserApp: App {
         }
         .defaultSize(width: 1200, height: 800)
         .windowStyle(.hiddenTitleBar)
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") {
+                    UpdateChecker.shared.checkForUpdates(silent: false)
+                }
+                .keyboardShortcut("u", modifiers: [.command, .shift])
+            }
+        }
     }
 }
