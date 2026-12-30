@@ -33,7 +33,15 @@ extension NSView {
             if let window = self.window {
                 let inWindow = self.convert(point, to: nil)
                 if tabBarInteractiveFrameWindow.contains(inWindow) {
-                    return nil
+                    // Delegate to the content view so the event targets the
+                    // SwiftUI view under the cursor instead of leaving no hit
+                    // view (which would make the window drag).
+                    if let contentView = window.contentView {
+                        // Return the hosting view itself so SwiftUI's own hit
+                        // testing routes the event to the tab, instead of an
+                        // overlapping web view capturing it.
+                        return contentView
+                    }
                 }
             }
         }
@@ -50,7 +58,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if hostingClass == nil, let cv = NSApp.windows.first?.contentView {
             hostingClass = type(of: cv)
         }
-        if let hostingClass = hostingClass {
+
+        // Swizzle the base NSView class so every hosting/content view inherits the guard.
+        do {
+            let original = #selector(getter: NSView.mouseDownCanMoveWindow)
+            let swizzled = #selector(getter: NSView._duoMouseDownCanMoveWindow)
+            if let originalMethod = class_getInstanceMethod(NSView.self, original),
+               let swizzledMethod = class_getInstanceMethod(NSView.self, swizzled) {
+                method_exchangeImplementations(originalMethod, swizzledMethod)
+            }
+        }
+        if let hostingClass = hostingClass, hostingClass != NSView.self {
             let original = #selector(getter: NSView.mouseDownCanMoveWindow)
             let swizzled = #selector(getter: NSView._duoMouseDownCanMoveWindow)
             if let originalMethod = class_getInstanceMethod(hostingClass, original),
@@ -73,17 +91,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                let m2 = class_getInstanceMethod(titlebarClass, htSwizzled) {
                 method_exchangeImplementations(m1, m2)
             }
-            let mdOriginal = #selector(getter: NSView.mouseDownCanMoveWindow)
-            let mdSwizzled = #selector(getter: NSView._duoMouseDownCanMoveWindow)
-            if let m1 = class_getInstanceMethod(titlebarClass, mdOriginal),
-               let m2 = class_getInstanceMethod(titlebarClass, mdSwizzled) {
-                method_exchangeImplementations(m1, m2)
-            }
         }
 
         for window in NSApplication.shared.windows {
             window.isMovableByWindowBackground = false
         }
+
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(windowBecameKey(_:)),

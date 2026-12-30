@@ -189,7 +189,6 @@ struct ContentView: View {
             store.scheduleSave()
         }
         .background(WindowAccessor { $0.isMovableByWindowBackground = false })
-        .ignoresSafeArea(.container, edges: .top)
     }
 
     private func toolbarButton(_ systemName: String, help: String, action: @escaping () -> Void) -> some View {
@@ -258,6 +257,7 @@ struct ContentView: View {
         }
         .background(WindowAccessor { $0.isMovableByWindowBackground = false })
         .background(Color(nsColor: .windowBackgroundColor))
+        .ignoresSafeArea(.container, edges: .top)
     }
 }
 
