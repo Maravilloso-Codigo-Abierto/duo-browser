@@ -163,24 +163,46 @@ final class UpdateChecker {
             return
         }
 
-        URLSession.shared.downloadTask(with: zipURL) { [weak self] tempURL, response, error in
+        Self.installUpdate(
+            from: zipURL,
+            releaseVersion: release.version,
+            replacing: currentApp,
+            workDir: workDir,
+            onRelaunch: { [weak self] app in self?.relaunch(app) },
+            completion: { [weak self] result in
+                if case .failure(let error) = result {
+                    self?.showAlert(title: "Update failed", message: error.localizedDescription)
+                }
+            }
+        )
+    }
+
+    /// Download the release zip, unpack and verify it, then replace `currentApp`.
+    /// Calls `onRelaunch` with the replaced app on success. Both callbacks run on the main queue.
+    static func installUpdate(
+        from zipURL: URL,
+        releaseVersion: String,
+        replacing currentApp: URL,
+        workDir: URL,
+        onRelaunch: @escaping (URL) -> Void,
+        completion: @escaping (Result<URL, Error>) -> Void
+    ) {
+        let fm = FileManager.default
+        URLSession.shared.downloadTask(with: zipURL) { tempURL, response, error in
             let result: Result<URL, Error>
             if let error = error {
                 result = .failure(error)
             } else if let tempURL = tempURL, (response as? HTTPURLResponse)?.statusCode == 200 {
-                let zipFile = workDir.appendingPathComponent("update.zip")
-                let unzipDir = workDir.appendingPathComponent("unpacked")
                 do {
+                    let zipFile = workDir.appendingPathComponent("update.zip")
                     try fm.moveItem(at: tempURL, to: zipFile)
-                    try fm.createDirectory(at: unzipDir, withIntermediateDirectories: true)
-                    try Self.run("/usr/bin/ditto", ["-x", "-k", zipFile.path, unzipDir.path])
-                    let contents = try fm.contentsOfDirectory(at: unzipDir, includingPropertiesForKeys: nil)
-                    if let app = contents.first(where: { $0.pathExtension == "app" }) {
-                        try Self.verify(app: app, expectedVersion: release.version)
-                        result = .success(app)
-                    } else {
-                        result = .failure(UpdateError.message("The update file does not contain Duo Browser."))
-                    }
+                    let newApp = try unpack(
+                        zipFile: zipFile,
+                        into: workDir.appendingPathComponent("unpacked"),
+                        expectedVersion: releaseVersion
+                    )
+                    try replaceApp(at: currentApp, with: newApp, workDir: workDir)
+                    result = .success(currentApp)
                 } catch {
                     result = .failure(error)
                 }
@@ -189,15 +211,33 @@ final class UpdateChecker {
             }
 
             DispatchQueue.main.async {
+                if case .failure = result {
+                    let backup = workDir.appendingPathComponent("backup/DuoBrowser.app")
+                    if !fm.fileExists(atPath: backup.path) {
+                        try? fm.removeItem(at: workDir)
+                    }
+                }
                 switch result {
-                case .success(let newApp):
-                    self?.replaceApp(at: currentApp, with: newApp, workDir: workDir)
+                case .success(let app):
+                    onRelaunch(app)
+                    completion(.success(app))
                 case .failure(let error):
-                    try? fm.removeItem(at: workDir)
-                    self?.showAlert(title: "Update failed", message: error.localizedDescription)
+                    completion(.failure(error))
                 }
             }
         }.resume()
+    }
+
+    static func unpack(zipFile: URL, into unzipDir: URL, expectedVersion: String) throws -> URL {
+        let fm = FileManager.default
+        try fm.createDirectory(at: unzipDir, withIntermediateDirectories: true)
+        try run("/usr/bin/ditto", ["-x", "-k", zipFile.path, unzipDir.path])
+        let contents = try fm.contentsOfDirectory(at: unzipDir, includingPropertiesForKeys: nil)
+        guard let app = contents.first(where: { $0.pathExtension == "app" }) else {
+            throw UpdateError.message("The update file does not contain Duo Browser.")
+        }
+        try verify(app: app, expectedVersion: expectedVersion)
+        return app
     }
 
     static func verify(app: URL, expectedVersion: String) throws {
@@ -216,27 +256,27 @@ final class UpdateChecker {
         }
     }
 
-    private func replaceApp(at currentApp: URL, with newApp: URL, workDir: URL) {
+    static func replaceApp(at currentApp: URL, with newApp: URL, workDir: URL) throws {
         let fm = FileManager.default
         let backup = workDir.appendingPathComponent("backup/DuoBrowser.app")
+        try fm.createDirectory(at: backup.deletingLastPathComponent(), withIntermediateDirectories: true)
         do {
-            try fm.createDirectory(at: backup.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fm.moveItem(at: currentApp, to: backup)
-            do {
-                try fm.moveItem(at: newApp, to: currentApp)
-            } catch {
-                try? fm.moveItem(at: backup, to: currentApp)
-                throw error
-            }
-            _ = try? Self.run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", currentApp.path])
-            try? fm.removeItem(at: workDir)
-            relaunch(currentApp)
         } catch {
-            showAlert(
-                title: "Update failed",
-                message: "Could not replace the app at \(currentApp.path). \(error.localizedDescription)"
-            )
+            throw UpdateError.message("Could not replace the app at \(currentApp.path). \(error.localizedDescription)")
         }
+        do {
+            try fm.moveItem(at: newApp, to: currentApp)
+        } catch let moveError {
+            do {
+                try fm.moveItem(at: backup, to: currentApp)
+            } catch {
+                throw UpdateError.message("Could not restore the old app. A copy is at \(backup.path).")
+            }
+            throw UpdateError.message("Could not replace the app at \(currentApp.path). \(moveError.localizedDescription)")
+        }
+        _ = try? run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", currentApp.path])
+        try? fm.removeItem(at: workDir)
     }
 
     private func relaunch(_ appURL: URL) {

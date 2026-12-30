@@ -13,6 +13,7 @@ final class LocalHTTPServer {
     private var running = true
     private let lock = NSLock()
     private var requestCounts: [String: Int] = [:]
+    private var files: [String: Data] = [:]
     private var thread: Thread?
 
     private let pages: [String: String] = [
@@ -100,6 +101,12 @@ final class LocalHTTPServer {
         "http://127.0.0.1:\(port)\(path)"
     }
 
+    func addFile(_ path: String, data: Data) {
+        lock.lock()
+        files[path] = data
+        lock.unlock()
+    }
+
     func requestCount(_ path: String) -> Int {
         lock.lock()
         defer { lock.unlock() }
@@ -152,6 +159,18 @@ final class LocalHTTPServer {
         if path == "/redirect" {
             let response = "HTTP/1.1 302 Found\r\nLocation: /page2\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
             sendString(fd, response)
+            return
+        }
+
+        lock.lock()
+        let fileData = files[path]
+        lock.unlock()
+        if let data = fileData {
+            let header = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nContent-Length: \(data.count)\r\nConnection: close\r\n\r\n"
+            sendString(fd, header)
+            data.withUnsafeBytes { pointer in
+                _ = send(fd, pointer.baseAddress, data.count, 0)
+            }
             return
         }
 
