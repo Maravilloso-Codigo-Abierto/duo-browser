@@ -4,6 +4,7 @@ struct ContentView: View {
     @StateObject private var store = DualWebViewStore()
     @FocusState private var addressBarFocused: Bool
     @State private var mobileWidth: CGFloat?
+    @State private var draggedTabID: UUID?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -173,17 +174,11 @@ struct ContentView: View {
                     .onTapGesture {
                         store.selectTab(tab.id)
                     }
-                    .draggable(tab.id.uuidString)
-                    .dropDestination(for: String.self) { items, _ in
-                        guard let draggedString = items.first,
-                              let draggedID = UUID(uuidString: draggedString),
-                              let from = store.tabs.firstIndex(where: { $0.id == draggedID }),
-                              let to = store.tabs.firstIndex(where: { $0.id == tab.id }),
-                              from != to else { return false }
-                        let destination = from < to ? to + 1 : to
-                        store.moveTab(from: IndexSet(integer: from), to: destination)
-                        return true
+                    .onDrag {
+                        draggedTabID = tab.id
+                        return NSItemProvider(object: tab.id.uuidString as NSString)
                     }
+                    .onDrop(of: [.text], delegate: TabDropDelegate(tab: tab, store: store, draggedTabID: $draggedTabID))
                 }
 
                 Button {
@@ -339,5 +334,29 @@ private struct MobilePaneView: View {
         case .none:
             EmptyView()
         }
+    }
+}
+
+struct TabDropDelegate: DropDelegate {
+    let tab: BrowserTab
+    let store: DualWebViewStore
+    @Binding var draggedTabID: UUID?
+
+    func dropEntered(info: DropInfo) {
+        guard let draggedID = draggedTabID, draggedID != tab.id else { return }
+        guard let from = store.tabs.firstIndex(where: { $0.id == draggedID }),
+              let to = store.tabs.firstIndex(where: { $0.id == tab.id }),
+              from != to else { return }
+        let destination = from < to ? to + 1 : to
+        store.moveTab(from: IndexSet(integer: from), to: destination)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggedTabID = nil
+        return true
+    }
+
+    func dropExited(info: DropInfo) {
+        // no-op
     }
 }
