@@ -436,11 +436,30 @@ final class DualWebViewStore: ObservableObject {
         activePane == .desktop ? desktopWebView : mobileWebView
     }
 
-    func loadAddressBar() {
-        var s = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !s.lowercased().hasPrefix("http://") && !s.lowercased().hasPrefix("https://") && !s.lowercased().hasPrefix("about:") {
-            s = "https://" + s
+    static func resolvedAddress(_ input: String) -> String {
+        let s = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty else { return s }
+        let lower = s.lowercased()
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") || lower.hasPrefix("about:") {
+            return s
         }
+        if s.contains(" ") {
+            return searchURL(for: s)
+        }
+        if s.contains(".") || lower == "localhost" || s.contains(":") {
+            return "https://" + s
+        }
+        return searchURL(for: s)
+    }
+
+    private static func searchURL(for query: String) -> String {
+        let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
+        return "https://duckduckgo.com/?q=\(encoded)"
+    }
+
+    func loadAddressBar() {
+        let s = Self.resolvedAddress(urlText)
+        guard !s.isEmpty else { return }
         urlText = s
         guard let url = URL(string: s), let idx = activeTabIndex else { return }
         if syncNavigation {
