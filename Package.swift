@@ -11,6 +11,8 @@ let package = Package(
             exclude: [
                 "README.md",
                 "AGENTS.md",
+                "LICENSE",
+                ".github",
                 ".cloud-attachments",
                 "Scripts",
                 "dist",

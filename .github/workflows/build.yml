@@ -1,0 +1,70 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Run tests
+        run: swift test
+
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build app bundle
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            export APP_VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          ./Scripts/build-app.sh
+
+      - name: Package app
+        run: |
+          VERSION="$(cat dist/version.txt)"
+          ditto -c -k --keepParent dist/DuoBrowser.app "dist/DuoBrowser-${VERSION}.zip"
+
+      - name: Upload app
+        uses: actions/upload-artifact@v4
+        with:
+          name: DuoBrowser-${{ github.run_number }}
+          path: dist/DuoBrowser-*.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: macos-15
+    steps:
+      - name: Download app
+        uses: actions/download-artifact@v4
+        with:
+          name: DuoBrowser-${{ github.run_number }}
+          path: dist
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" dist/DuoBrowser-*.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Duo Browser ${{ github.ref_name }}" \
+            --generate-notes

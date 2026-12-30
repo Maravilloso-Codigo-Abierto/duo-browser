@@ -34,6 +34,20 @@ open dist/DuoBrowser.app
 ```
 
 The bundle uses `Resources/AppIcon.icns` through `CFBundleIconFile`.
+The version comes from the latest git tag (for example `v1.2.0` gives version `1.2.0`).
+You can also set it with `APP_VERSION=1.2.0 BUILD_NUMBER=5 ./Scripts/build-app.sh`.
+
+## Releases and Versioning
+
+GitHub Actions runs the tests and builds `DuoBrowser.app` on every push and pull request.
+To make a release, push a tag that starts with `v`:
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The workflow sets the app version from the tag and attaches `DuoBrowser-<version>.zip` to a GitHub release.
 
 ## Run the UI Checks
 
@@ -47,3 +61,7 @@ The checks use real `WKWebView` views and a local test server. They cover tabs, 
 
 - No third-party packages are used.
 - Use the toolbar to navigate, change the mobile device preset, toggle the mobile pane, sync navigation, sync scrolling, and use separate sessions.
+
+## License
+
+Duo Browser is licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE).

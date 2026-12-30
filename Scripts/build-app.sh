@@ -7,6 +7,15 @@ CONFIG="${1:-release}"
 APP_NAME="DuoBrowser"
 APP_DIR="dist/${APP_NAME}.app"
 
+# Version: APP_VERSION, else the latest git tag without the leading "v".
+VERSION="${APP_VERSION:-}"
+if [ -z "$VERSION" ]; then
+    VERSION="$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)"
+fi
+VERSION="${VERSION:-1.0.0}"
+# Build number: BUILD_NUMBER, else the number of git commits.
+BUILD_NUMBER="${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
+
 swift build -c "$CONFIG"
 BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
 
@@ -31,7 +40,7 @@ if [ -d "$RESOURCE_BUNDLE" ]; then
     cp -R "$RESOURCE_BUNDLE" "$APP_DIR/Contents/Resources/"
 fi
 
-cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
+cat > "$APP_DIR/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -51,9 +60,9 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0</string>
+    <string>${VERSION}</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>${BUILD_NUMBER}</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>LSMinimumSystemVersion</key>
@@ -71,4 +80,5 @@ if command -v codesign >/dev/null 2>&1; then
 fi
 
 touch "$APP_DIR"
-echo "Built $APP_DIR"
+printf '%s\n' "$VERSION" > "dist/version.txt"
+echo "Built $APP_DIR (version $VERSION, build $BUILD_NUMBER)"
