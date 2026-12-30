@@ -45,9 +45,13 @@ final class TabBarFrameView: NSView {
         report()
     }
     private func report() {
-        guard let window = window else { return }
+        guard self.window != nil else { return }
         let inWindow = convert(bounds, to: nil)
         tabBarFrameWindow = inWindow
+        var interactive = inWindow
+        interactive.origin.x += 80
+        interactive.size.width = max(0, inWindow.width - 88)
+        tabBarInteractiveFrameWindow = interactive
     }
 }
 
