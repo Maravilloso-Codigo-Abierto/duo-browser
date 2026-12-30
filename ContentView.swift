@@ -343,20 +343,18 @@ struct TabDropDelegate: DropDelegate {
     @Binding var draggedTabID: UUID?
 
     func dropEntered(info: DropInfo) {
-        guard let draggedID = draggedTabID, draggedID != tab.id else { return }
-        guard let from = store.tabs.firstIndex(where: { $0.id == draggedID }),
-              let to = store.tabs.firstIndex(where: { $0.id == tab.id }),
-              from != to else { return }
-        let destination = from < to ? to + 1 : to
-        store.moveTab(from: IndexSet(integer: from), to: destination)
+        guard let draggedID = draggedTabID, draggedID != tab.id,
+              let from = store.tabs.firstIndex(where: { $0.id == draggedID }),
+              let to = store.tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+        store.moveTab(from: IndexSet(integer: from), to: from < to ? to + 1 : to)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
     }
 
     func performDrop(info: DropInfo) -> Bool {
         draggedTabID = nil
         return true
-    }
-
-    func dropExited(info: DropInfo) {
-        // no-op
     }
 }
