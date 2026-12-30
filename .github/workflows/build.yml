@@ -34,15 +34,21 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          LATEST=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0")
-          VERSION=${LATEST#v}
-          MAJOR=$(echo "$VERSION" | cut -d. -f1)
-          MINOR=$(echo "$VERSION" | cut -d. -f2)
-          PATCH=$(echo "$VERSION" | cut -d. -f3)
-          PATCH=$((PATCH + 1))
-          NEW="v${MAJOR}.${MINOR}.${PATCH}"
-          git tag "$NEW"
-          git push origin "$NEW"
+          # Reuse an existing tag on this commit so retries do not create duplicates.
+          EXISTING=$(git tag --points-at HEAD | grep '^v' | head -1)
+          if [ -n "$EXISTING" ]; then
+            NEW="$EXISTING"
+          else
+            LATEST=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0")
+            VERSION=${LATEST#v}
+            MAJOR=$(echo "$VERSION" | cut -d. -f1)
+            MINOR=$(echo "$VERSION" | cut -d. -f2)
+            PATCH=$(echo "$VERSION" | cut -d. -f3)
+            PATCH=$((PATCH + 1))
+            NEW="v${MAJOR}.${MINOR}.${PATCH}"
+            git tag "$NEW"
+            git push origin "$NEW"
+          fi
           echo "tag=$NEW" >> "$GITHUB_OUTPUT"
 
   build:
