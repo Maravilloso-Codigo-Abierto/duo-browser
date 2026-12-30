@@ -14,6 +14,7 @@ let package = Package(
                 "LICENSE",
                 ".github",
                 "Scripts",
+                "Resources/screenshot.png",
                 "dist",
                 "Tests"
             ],

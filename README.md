@@ -1,5 +1,7 @@
 # Duo Browser
 
+![Duo Browser](Resources/screenshot.png)
+
 A native macOS web browser built with Swift, SwiftUI, and `WKWebView`.
 It shows a Desktop view and a Mobile view side by side in one window.
 
