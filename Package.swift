@@ -8,12 +8,29 @@ let package = Package(
         .executableTarget(
             name: "DuoBrowser",
             path: ".",
+            exclude: [
+                "README.md",
+                "AGENTS.md",
+                ".cloud-attachments",
+                "Scripts",
+                "dist",
+                "Tests"
+            ],
             sources: [
                 "App.swift",
                 "ContentView.swift",
                 "DualWebViewStore.swift",
                 "WebViewWrapper.swift"
+            ],
+            resources: [
+                .copy("Resources/AppIcon.png"),
+                .copy("Resources/AppIcon.icns")
             ]
+        ),
+        .testTarget(
+            name: "DuoBrowserTests",
+            dependencies: ["DuoBrowser"],
+            path: "Tests/DuoBrowserTests"
         )
     ]
 )

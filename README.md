@@ -26,6 +26,23 @@ swift build
 .build/debug/DuoBrowser
 ```
 
+### Build the .app bundle
+
+```sh
+./Scripts/build-app.sh
+open dist/DuoBrowser.app
+```
+
+The bundle uses `Resources/AppIcon.icns` through `CFBundleIconFile`.
+
+## Run the UI Checks
+
+```sh
+swift test
+```
+
+The checks use real `WKWebView` views and a local test server. They cover tabs, sync navigation, scroll sync, and session restore.
+
 ## Notes
 
 - No third-party packages are used.

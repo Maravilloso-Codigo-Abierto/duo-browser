@@ -3,75 +3,323 @@ import SwiftUI
 struct ContentView: View {
     @StateObject private var store = DualWebViewStore()
     @FocusState private var addressBarFocused: Bool
+    @State private var mobileWidth: CGFloat?
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button(action: store.goBack) {
-                    Image(systemName: "chevron.left")
-                }
-                Button(action: store.goForward) {
-                    Image(systemName: "chevron.right")
-                }
-                Button(action: store.reload) {
-                    Image(systemName: "arrow.clockwise")
-                }
-
-                TextField("URL", text: $store.urlText)
-                    .textFieldStyle(.roundedBorder)
-                    .focused($addressBarFocused)
-                    .onChange(of: addressBarFocused) { _, focused in
-                        store.addressBarFocused = focused
-                    }
-                    .onSubmit { store.loadAddressBar() }
-
-                Picker("Device", selection: $store.devicePreset) {
-                    ForEach(DevicePreset.allCases) { preset in
-                        Text(preset.rawValue).tag(preset)
-                    }
-                }
-                .frame(width: 150)
-
-                Toggle("Mobile", isOn: $store.showMobile)
-                Toggle("Sync Nav", isOn: $store.syncNavigation)
-                Toggle("Sync Scroll", isOn: $store.syncScroll)
-                Toggle("Separate Sessions", isOn: $store.separateSessions)
-                Button("Swap") { store.swapPanes.toggle() }
-            }
-            .padding(8)
+            tabBar
 
             Divider()
 
-            HSplitView {
-                if store.showMobile && store.swapPanes {
-                    ZStack {
-                        Color.black
-                        WebViewWrapper(webView: store.mobileWebView)
-                            .frame(width: store.devicePreset.size.width)
-                            .frame(maxHeight: .infinity)
+            HStack(spacing: 10) {
+                HStack(spacing: 2) {
+                    toolbarButton("chevron.left", help: "Back", action: store.goBack)
+                    toolbarButton("chevron.right", help: "Forward", action: store.goForward)
+                    toolbarButton("arrow.clockwise", help: "Reload", action: store.reload)
+                }
+                .padding(3)
+                .background(Capsule().fill(Color.primary.opacity(0.06)))
+
+                HStack(spacing: 8) {
+                    Image(systemName: "globe")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(addressBarFocused ? Color.accentColor : Color.secondary)
+
+                    TextField("Search or enter a website", text: $store.urlText)
+                        .textFieldStyle(.plain)
+                        .focused($addressBarFocused)
+                        .onChange(of: addressBarFocused) { _, focused in
+                            store.addressBarFocused = focused
+                        }
+                        .onSubmit { store.loadAddressBar() }
+
+                    if store.isActiveTabLoading {
+                        ProgressView()
+                            .controlSize(.small)
+                            .scaleEffect(0.8)
                     }
-                    .frame(minWidth: store.devicePreset.size.width)
-                } else {
-                    WebViewWrapper(webView: store.desktopWebView)
-                        .frame(minWidth: 300)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color(nsColor: .controlBackgroundColor))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(addressBarFocused ? Color.accentColor.opacity(0.7) : Color.primary.opacity(0.08), lineWidth: addressBarFocused ? 1.5 : 1)
+                )
+
+                HStack(spacing: 8) {
+                    Text("Device")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+
+                    Picker("Device", selection: $store.devicePreset) {
+                        ForEach(DevicePreset.allCases) { preset in
+                            Text(preset.rawValue).tag(preset)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 170)
                 }
 
-                if store.showMobile && !store.swapPanes {
-                    ZStack {
-                        Color.black
-                        WebViewWrapper(webView: store.mobileWebView)
-                            .frame(width: store.devicePreset.size.width)
-                            .frame(maxHeight: .infinity)
-                    }
-                    .frame(minWidth: store.devicePreset.size.width)
-                } else if store.showMobile && store.swapPanes {
-                    WebViewWrapper(webView: store.desktopWebView)
-                        .frame(minWidth: 300)
+                Menu {
+                    Toggle("Mobile", isOn: $store.showMobile)
+                    Toggle("Frame", isOn: $store.showDeviceFrame)
+                    Divider()
+                    Toggle("Sync All", isOn: $store.syncAll)
+                    Toggle("Sync Nav", isOn: $store.syncNavigation)
+                        .disabled(store.syncAll)
+                    Toggle("Sync Scroll", isOn: $store.syncScroll)
+                        .disabled(store.syncAll)
+                    Toggle("Separate Sessions", isOn: $store.separateSessions)
+                        .disabled(store.syncAll)
+                    Divider()
+                    Toggle("Swap", isOn: $store.swapPanes)
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 13, weight: .medium))
+                        .frame(width: 28, height: 26)
                 }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Options")
+                .background(Capsule().fill(Color.primary.opacity(0.06)))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color(nsColor: .windowBackgroundColor))
+
+            Divider()
+
+            if store.showMobile {
+                SplitLayout(store: store, mobileWidth: $mobileWidth)
+            } else {
+                WebViewWrapper(webView: store.desktopWebView)
             }
         }
         .onChange(of: store.separateSessions) { _, _ in
             store.rebuildMobile()
+        }
+        .onChange(of: store.syncAll) { _, _ in
+            store.applySyncAll()
+            store.scheduleSave()
+        }
+        .onChange(of: store.showMobile) { _, _ in store.scheduleSave() }
+        .onChange(of: store.syncNavigation) { _, _ in store.scheduleSave() }
+        .onChange(of: store.syncScroll) { _, _ in store.scheduleSave() }
+        .onChange(of: store.swapPanes) { _, _ in store.scheduleSave() }
+        .onChange(of: store.showDeviceFrame) { _, _ in
+            mobileWidth = nil
+            store.scheduleSave()
+        }
+        .onChange(of: store.devicePreset) { _, _ in
+            mobileWidth = nil
+            store.scheduleSave()
+        }
+        .ignoresSafeArea(.container, edges: .top)
+    }
+
+    private func toolbarButton(_ systemName: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 13, weight: .semibold))
+                .frame(width: 28, height: 26)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+
+    private var tabBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                ForEach(store.tabs) { tab in
+                    HStack(spacing: 4) {
+                        if store.isTabLoading(tab) {
+                            ProgressView()
+                                .controlSize(.small)
+                                .scaleEffect(0.6)
+                                .frame(width: 12, height: 12)
+                        }
+                        Text(tab.title)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .frame(maxWidth: 160, alignment: .leading)
+                        Button {
+                            store.closeTab(tab.id)
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 9, weight: .bold))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(tab.id == store.selectedTabID ? Color.accentColor.opacity(0.25) : Color.clear)
+                    )
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        store.selectTab(tab.id)
+                    }
+                }
+
+                Button {
+                    store.addTab()
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 6)
+            }
+            .padding(.horizontal, 8)
+            .padding(.leading, 72)
+            .padding(.vertical, 6)
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
+
+private struct SplitLayout: View {
+    @ObservedObject var store: DualWebViewStore
+    @Binding var mobileWidth: CGFloat?
+    @State private var dragStartWidth: CGFloat?
+
+    private let dividerWidth: CGFloat = 8
+    private let minDesktopWidth: CGFloat = 300
+
+    var body: some View {
+        GeometryReader { geo in
+            let bezel = store.showDeviceFrame ? store.devicePreset.bezel : 0
+            let minMobile = store.devicePreset.size.width + bezel * 2
+            let maxMobile = max(minMobile, geo.size.width - minDesktopWidth - dividerWidth)
+            let width = min(max(mobileWidth ?? minMobile, minMobile), maxMobile)
+
+            HStack(spacing: 0) {
+                if store.swapPanes {
+                    mobilePane(width: width)
+                    divider(width: width, minMobile: minMobile, maxMobile: maxMobile)
+                    desktopPane
+                } else {
+                    desktopPane
+                    divider(width: width, minMobile: minMobile, maxMobile: maxMobile)
+                    mobilePane(width: width)
+                }
+            }
+        }
+    }
+
+    private var desktopPane: some View {
+        WebViewWrapper(webView: store.desktopWebView)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func mobilePane(width: CGFloat) -> some View {
+        MobilePaneView(store: store)
+            .frame(width: width)
+    }
+
+    private func divider(width: CGFloat, minMobile: CGFloat, maxMobile: CGFloat) -> some View {
+        Rectangle()
+            .fill(Color(nsColor: .separatorColor))
+            .frame(width: 1)
+            .frame(width: dividerWidth)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                if inside {
+                    NSCursor.resizeLeftRight.push()
+                } else {
+                    NSCursor.pop()
+                }
+            }
+            .gesture(
+                DragGesture(minimumDistance: 1)
+                    .onChanged { value in
+                        if dragStartWidth == nil { dragStartWidth = width }
+                        let start = dragStartWidth ?? width
+                        let delta = store.swapPanes ? value.translation.width : -value.translation.width
+                        mobileWidth = min(max(start + delta, minMobile), maxMobile)
+                    }
+                    .onEnded { _ in
+                        dragStartWidth = nil
+                    }
+            )
+    }
+}
+
+private struct MobilePaneView: View {
+    @ObservedObject var store: DualWebViewStore
+
+    private var preset: DevicePreset { store.devicePreset }
+    private var framed: Bool { store.showDeviceFrame }
+    private var screenWidth: CGFloat { preset.size.width }
+    private var screenHeight: CGFloat { preset.size.height }
+    private var bezel: CGFloat { framed ? preset.bezel : 0 }
+    private var topBezel: CGFloat {
+        guard framed else { return 0 }
+        switch preset.cutout {
+        case .dynamicIsland: return 46
+        case .punchHole: return 34
+        case .none: return bezel
+        }
+    }
+    private var paneWidth: CGFloat { screenWidth + bezel * 2 }
+    private var deviceHeight: CGFloat { screenHeight + topBezel + bezel }
+
+    var body: some View {
+        GeometryReader { geo in
+            let scale = min(1, geo.size.height / deviceHeight)
+
+            ZStack {
+                Color.black
+
+                ZStack {
+                    if framed {
+                        RoundedRectangle(cornerRadius: preset.cornerRadius + bezel, style: .continuous)
+                            .fill(Color(white: 0.12))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: preset.cornerRadius + bezel, style: .continuous)
+                                    .stroke(Color(white: 0.35), lineWidth: 1)
+                            )
+                            .frame(width: paneWidth, height: deviceHeight)
+                    }
+
+                    WebViewWrapper(webView: store.mobileWebView)
+                        .frame(width: screenWidth, height: screenHeight)
+                        .clipShape(RoundedRectangle(cornerRadius: framed ? preset.cornerRadius : 0, style: .continuous))
+                        .offset(y: (topBezel - bezel) / 2)
+                }
+                .frame(width: paneWidth, height: deviceHeight)
+                .overlay(alignment: .top) {
+                    if framed {
+                        deviceCutout
+                    }
+                }
+                .scaleEffect(scale, anchor: .center)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var deviceCutout: some View {
+        switch preset.cutout {
+        case .dynamicIsland:
+            Capsule()
+                .fill(Color.black)
+                .frame(width: 110, height: 32)
+                .padding(.top, (topBezel - 32) / 2)
+        case .punchHole:
+            Circle()
+                .fill(Color.black)
+                .frame(width: 16, height: 16)
+                .padding(.top, (topBezel - 16) / 2)
+        case .none:
+            EmptyView()
         }
     }
 }
