@@ -1,3 +1,14 @@
+struct NoWindowDrag: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        NoWindowDragNSView()
+    }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+final class NoWindowDragNSView: NSView {
+    override var mouseDownCanMoveWindow: Bool { false }
+}
+
 struct WindowAccessor: NSViewRepresentable {
     let onWindow: (NSWindow) -> Void
     func makeNSView(context: Context) -> NSView {
@@ -15,6 +26,30 @@ struct WindowAccessor: NSViewRepresentable {
 }
 
 import SwiftUI
+import AppKit
+
+private struct TabBarFrameReporter: NSViewRepresentable {
+    func makeNSView(context: Context) -> TabBarFrameView {
+        TabBarFrameView()
+    }
+    func updateNSView(_ nsView: TabBarFrameView, context: Context) {}
+}
+
+final class TabBarFrameView: NSView {
+    override func layout() {
+        super.layout()
+        report()
+    }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        report()
+    }
+    private func report() {
+        guard let window = window else { return }
+        let inWindow = convert(bounds, to: nil)
+        tabBarFrameWindow = inWindow
+    }
+}
 
 struct ContentView: View {
     @StateObject private var store = DualWebViewStore()
@@ -123,6 +158,12 @@ struct ContentView: View {
         }
         .onAppear {
             UpdateChecker.shared.checkForUpdatesIfNeeded()
+            DispatchQueue.main.async {
+                NSApp.keyWindow?.isMovableByWindowBackground = false
+                for window in NSApp.windows {
+                    window.isMovableByWindowBackground = false
+                }
+            }
         }
         .onChange(of: store.separateSessions) { _, _ in
             store.rebuildMobile()
@@ -209,6 +250,7 @@ struct ContentView: View {
             .padding(.horizontal, 8)
             .padding(.leading, 72)
             .padding(.vertical, 6)
+            .background(TabBarFrameReporter())
         }
         .background(WindowAccessor { $0.isMovableByWindowBackground = false })
         .background(Color(nsColor: .windowBackgroundColor))
