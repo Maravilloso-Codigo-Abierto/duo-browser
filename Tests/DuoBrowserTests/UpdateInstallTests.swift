@@ -36,6 +36,15 @@ final class UpdateInstallTests: XCTestCase {
         XCTAssertEqual(run.relaunched, current, "The new app must be relaunched")
         XCTAssertEqual(try version(of: current), "1.1.0")
         XCTAssertEqual(try marker(of: current), "new")
+        XCTAssertTrue(
+            run.stages.contains(where: { if case .downloading = $0 { return true } else { return false } }),
+            "Expected a download progress update: \(run.stages)"
+        )
+        XCTAssertEqual(run.stages.last, .installing, "The last stage must be installing: \(run.stages)")
+        XCTAssertFalse(
+            run.stages.drop(while: { $0 != .installing }).contains(where: { if case .downloading = $0 { return true } else { return false } }),
+            "Download progress must come before installing"
+        )
         XCTAssertNoThrow(try UpdateChecker.verify(app: current, expectedVersion: "1.1.0"))
         XCTAssertFalse(fm.fileExists(atPath: run.workDir.path), "The work folder must be removed")
         XCTAssertGreaterThanOrEqual(server.requestCount("/DuoBrowser-1.1.0.zip"), 1)
@@ -89,6 +98,7 @@ final class UpdateInstallTests: XCTestCase {
     private struct InstallRun {
         let result: Result<URL, Error>?
         let relaunched: URL?
+        let stages: [UpdateChecker.InstallStage]
         let workDir: URL
     }
 
@@ -102,11 +112,13 @@ final class UpdateInstallTests: XCTestCase {
         let done = expectation(description: "install completes")
         var result: Result<URL, Error>?
         var relaunched: URL?
+        var stages: [UpdateChecker.InstallStage] = []
         UpdateChecker.installUpdate(
             from: url,
             releaseVersion: releaseVersion,
             replacing: current,
             workDir: workDir,
+            onProgress: { stages.append($0) },
             onRelaunch: { relaunched = $0 },
             completion: { outcome in
                 result = outcome
@@ -114,7 +126,7 @@ final class UpdateInstallTests: XCTestCase {
             }
         )
         wait(for: [done], timeout: 15)
-        return InstallRun(result: result, relaunched: relaunched, workDir: workDir)
+        return InstallRun(result: result, relaunched: relaunched, stages: stages, workDir: workDir)
     }
 
     private func assertFailed(

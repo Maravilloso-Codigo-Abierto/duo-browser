@@ -123,6 +123,11 @@ final class UpdateChecker {
 
     // MARK: - Install
 
+    enum InstallStage: Equatable {
+        case downloading(Double?)
+        case installing
+    }
+
     private func promptForUpdate(_ release: Release) {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
@@ -163,69 +168,142 @@ final class UpdateChecker {
             return
         }
 
+        let panel = UpdateProgressPanel()
+        panel.show()
         Self.installUpdate(
             from: zipURL,
             releaseVersion: release.version,
             replacing: currentApp,
             workDir: workDir,
-            onRelaunch: { [weak self] app in self?.relaunch(app) },
+            onProgress: { stage in
+                switch stage {
+                case .downloading(let fraction):
+                    panel.setDownloadProgress(fraction)
+                case .installing:
+                    panel.setInstalling()
+                }
+            },
+            onRelaunch: { [weak self] app in
+                panel.close()
+                self?.relaunch(app)
+            },
             completion: { [weak self] result in
                 if case .failure(let error) = result {
+                    panel.close()
                     self?.showAlert(title: "Update failed", message: error.localizedDescription)
                 }
             }
         )
     }
 
+    private final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
+        private let destination: URL
+        private let onProgress: (Double?) -> Void
+        private let onFinish: (Result<URL, Error>) -> Void
+        private var finished = false
+
+        init(
+            destination: URL,
+            onProgress: @escaping (Double?) -> Void,
+            onFinish: @escaping (Result<URL, Error>) -> Void
+        ) {
+            self.destination = destination
+            self.onProgress = onProgress
+            self.onFinish = onFinish
+        }
+
+        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+            let fraction: Double? = totalBytesExpectedToWrite > 0
+                ? Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
+                : nil
+            onProgress(fraction)
+        }
+
+        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+            guard !finished else { return }
+            finished = true
+            if let http = downloadTask.response as? HTTPURLResponse, http.statusCode != 200 {
+                onFinish(.failure(UpdateError.message("The update download failed (status \(http.statusCode)).")))
+                return
+            }
+            do {
+                let fm = FileManager.default
+                try? fm.removeItem(at: destination)
+                try fm.moveItem(at: location, to: destination)
+                onFinish(.success(destination))
+            } catch {
+                onFinish(.failure(error))
+            }
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            session.finishTasksAndInvalidate()
+            guard !finished else { return }
+            finished = true
+            onFinish(.failure(error ?? UpdateError.message("The update download failed.")))
+        }
+    }
+
     /// Download the release zip, unpack and verify it, then replace `currentApp`.
-    /// Calls `onRelaunch` with the replaced app on success. Both callbacks run on the main queue.
+    /// Calls `onProgress` for each stage and `onRelaunch` with the replaced app on success.
+    /// All callbacks run on the main queue.
     static func installUpdate(
         from zipURL: URL,
         releaseVersion: String,
         replacing currentApp: URL,
         workDir: URL,
+        onProgress: @escaping (InstallStage) -> Void,
         onRelaunch: @escaping (URL) -> Void,
         completion: @escaping (Result<URL, Error>) -> Void
     ) {
         let fm = FileManager.default
-        URLSession.shared.downloadTask(with: zipURL) { tempURL, response, error in
-            let result: Result<URL, Error>
-            if let error = error {
-                result = .failure(error)
-            } else if let tempURL = tempURL, (response as? HTTPURLResponse)?.statusCode == 200 {
-                do {
-                    let zipFile = workDir.appendingPathComponent("update.zip")
-                    try fm.moveItem(at: tempURL, to: zipFile)
-                    let newApp = try unpack(
-                        zipFile: zipFile,
-                        into: workDir.appendingPathComponent("unpacked"),
-                        expectedVersion: releaseVersion
-                    )
-                    try replaceApp(at: currentApp, with: newApp, workDir: workDir)
-                    result = .success(currentApp)
-                } catch {
-                    result = .failure(error)
-                }
-            } else {
-                result = .failure(UpdateError.message("The update download failed."))
-            }
+        let zipFile = workDir.appendingPathComponent("update.zip")
+        let delegate = DownloadDelegate(
+            destination: zipFile,
+            onProgress: { fraction in
+                DispatchQueue.main.async { onProgress(.downloading(fraction)) }
+            },
+            onFinish: { downloadResult in
+                DispatchQueue.global().async {
+                    let result: Result<URL, Error>
+                    switch downloadResult {
+                    case .failure(let error):
+                        result = .failure(error)
+                    case .success(let zipFile):
+                        do {
+                            DispatchQueue.main.async { onProgress(.installing) }
+                            let newApp = try unpack(
+                                zipFile: zipFile,
+                                into: workDir.appendingPathComponent("unpacked"),
+                                expectedVersion: releaseVersion
+                            )
+                            try replaceApp(at: currentApp, with: newApp, workDir: workDir)
+                            result = .success(currentApp)
+                        } catch {
+                            result = .failure(error)
+                        }
+                    }
 
-            DispatchQueue.main.async {
-                if case .failure = result {
-                    let backup = workDir.appendingPathComponent("backup/DuoBrowser.app")
-                    if !fm.fileExists(atPath: backup.path) {
-                        try? fm.removeItem(at: workDir)
+                    DispatchQueue.main.async {
+                        if case .failure = result {
+                            let backup = workDir.appendingPathComponent("backup/DuoBrowser.app")
+                            if !fm.fileExists(atPath: backup.path) {
+                                try? fm.removeItem(at: workDir)
+                            }
+                        }
+                        switch result {
+                        case .success(let app):
+                            onRelaunch(app)
+                            completion(.success(app))
+                        case .failure(let error):
+                            completion(.failure(error))
+                        }
                     }
                 }
-                switch result {
-                case .success(let app):
-                    onRelaunch(app)
-                    completion(.success(app))
-                case .failure(let error):
-                    completion(.failure(error))
-                }
             }
-        }.resume()
+        )
+        let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
+        session.downloadTask(with: zipURL).resume()
     }
 
     static func unpack(zipFile: URL, into unzipDir: URL, expectedVersion: String) throws -> URL {
@@ -309,5 +387,77 @@ final class UpdateChecker {
         alert.informativeText = message
         alert.addButton(withTitle: "OK")
         alert.runModal()
+    }
+}
+
+final class UpdateProgressPanel {
+    private let panel: NSPanel
+    private let indicator: NSProgressIndicator
+    private let label: NSTextField
+
+    init() {
+        let width: CGFloat = 340
+        let height: CGFloat = 92
+        let panel = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: width, height: height),
+            styleMask: [.titled, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.title = "Duo Browser Update"
+        panel.isReleasedWhenClosed = false
+        panel.level = .floating
+        panel.hidesOnDeactivate = false
+
+        let label = NSTextField(labelWithString: "Downloading update…")
+        label.font = .systemFont(ofSize: 13)
+        label.alignment = .center
+        label.frame = NSRect(x: 20, y: 48, width: width - 40, height: 20)
+
+        let indicator = NSProgressIndicator()
+        indicator.style = .bar
+        indicator.isIndeterminate = true
+        indicator.minValue = 0
+        indicator.maxValue = 1
+        indicator.frame = NSRect(x: 20, y: 20, width: width - 40, height: 20)
+        indicator.startAnimation(nil)
+
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        content.addSubview(label)
+        content.addSubview(indicator)
+        panel.contentView = content
+
+        self.panel = panel
+        self.label = label
+        self.indicator = indicator
+    }
+
+    func show() {
+        NSApp.activate(ignoringOtherApps: true)
+        panel.center()
+        panel.orderFrontRegardless()
+    }
+
+    func close() {
+        panel.orderOut(nil)
+    }
+
+    func setDownloadProgress(_ fraction: Double?) {
+        if let fraction = fraction {
+            indicator.stopAnimation(nil)
+            indicator.isIndeterminate = false
+            indicator.doubleValue = fraction
+            label.stringValue = "Downloading update… \(Int((fraction * 100).rounded()))%"
+        } else {
+            indicator.isIndeterminate = true
+            indicator.startAnimation(nil)
+            label.stringValue = "Downloading update…"
+        }
+    }
+
+    func setInstalling() {
+        indicator.isIndeterminate = true
+        indicator.startAnimation(nil)
+        label.stringValue = "Installing update…"
     }
 }
