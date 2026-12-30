@@ -176,6 +176,7 @@ final class UpdateChecker {
                     try Self.run("/usr/bin/ditto", ["-x", "-k", zipFile.path, unzipDir.path])
                     let contents = try fm.contentsOfDirectory(at: unzipDir, includingPropertiesForKeys: nil)
                     if let app = contents.first(where: { $0.pathExtension == "app" }) {
+                        try Self.verify(app: app, expectedVersion: release.version)
                         result = .success(app)
                     } else {
                         result = .failure(UpdateError.message("The update file does not contain Duo Browser."))
@@ -197,6 +198,22 @@ final class UpdateChecker {
                 }
             }
         }.resume()
+    }
+
+    static func verify(app: URL, expectedVersion: String) throws {
+        let plistURL = app.appendingPathComponent("Contents/Info.plist")
+        guard let plist = NSDictionary(contentsOf: plistURL),
+              let version = plist["CFBundleShortVersionString"] as? String else {
+            throw UpdateError.message("The update has no version information.")
+        }
+        guard version == expectedVersion else {
+            throw UpdateError.message("The update version (\(version)) does not match the release (\(expectedVersion)).")
+        }
+        do {
+            try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
+        } catch {
+            throw UpdateError.message("The update has an invalid code signature.")
+        }
     }
 
     private func replaceApp(at currentApp: URL, with newApp: URL, workDir: URL) {
@@ -233,7 +250,7 @@ final class UpdateChecker {
     }
 
     @discardableResult
-    private static func run(_ tool: String, _ arguments: [String]) throws -> Int32 {
+    static func run(_ tool: String, _ arguments: [String]) throws -> Int32 {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)
         process.arguments = arguments
