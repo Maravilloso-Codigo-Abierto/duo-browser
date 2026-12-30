@@ -1,8 +1,28 @@
 import SwiftUI
 import AppKit
 
+class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        for window in NSApplication.shared.windows {
+            window.isMovableByWindowBackground = false
+        }
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(windowBecameKey(_:)),
+            name: NSWindow.didBecomeKeyNotification,
+            object: nil
+        )
+    }
+
+    @objc private func windowBecameKey(_ notification: Notification) {
+        (notification.object as? NSWindow)?.isMovableByWindowBackground = false
+    }
+}
+
 @main
 struct DuoBrowserApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+
     init() {
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate(ignoringOtherApps: true)

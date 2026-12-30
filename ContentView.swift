@@ -1,3 +1,19 @@
+struct WindowAccessor: NSViewRepresentable {
+    let onWindow: (NSWindow) -> Void
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            if let window = view.window { onWindow(window) }
+        }
+        return view
+    }
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async {
+            if let window = nsView.window { onWindow(window) }
+        }
+    }
+}
+
 import SwiftUI
 
 struct ContentView: View {
@@ -127,6 +143,7 @@ struct ContentView: View {
             mobileWidth = nil
             store.scheduleSave()
         }
+        .background(WindowAccessor { $0.isMovableByWindowBackground = false })
         .ignoresSafeArea(.container, edges: .top)
     }
 
@@ -178,7 +195,7 @@ struct ContentView: View {
                         draggedTabID = tab.id
                         return NSItemProvider(object: tab.id.uuidString as NSString)
                     }
-                    .onDrop(of: [.text], delegate: TabDropDelegate(tab: tab, store: store, draggedTabID: $draggedTabID))
+                    .onDrop(of: [.plainText], delegate: TabDropDelegate(tab: tab, store: store, draggedTabID: $draggedTabID))
                 }
 
                 Button {
@@ -193,6 +210,7 @@ struct ContentView: View {
             .padding(.leading, 72)
             .padding(.vertical, 6)
         }
+        .background(WindowAccessor { $0.isMovableByWindowBackground = false })
         .background(Color(nsColor: .windowBackgroundColor))
     }
 }
