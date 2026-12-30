@@ -22,7 +22,8 @@ let package = Package(
                 "App.swift",
                 "ContentView.swift",
                 "DualWebViewStore.swift",
-                "WebViewWrapper.swift"
+                "WebViewWrapper.swift",
+                "UpdateChecker.swift"
             ],
             resources: [
                 .copy("Resources/AppIcon.png"),

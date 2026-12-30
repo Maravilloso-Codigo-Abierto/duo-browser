@@ -77,6 +77,10 @@ struct ContentView: View {
                         .disabled(store.syncAll)
                     Divider()
                     Toggle("Swap", isOn: $store.swapPanes)
+                    Divider()
+                    Button("Check for Updates…") {
+                        UpdateChecker.shared.checkForUpdates(silent: false)
+                    }
                 } label: {
                     Image(systemName: "slider.horizontal.3")
                         .font(.system(size: 13, weight: .medium))
@@ -99,6 +103,9 @@ struct ContentView: View {
             } else {
                 WebViewWrapper(webView: store.desktopWebView)
             }
+        }
+        .onAppear {
+            UpdateChecker.shared.checkForUpdatesIfNeeded()
         }
         .onChange(of: store.separateSessions) { _, _ in
             store.rebuildMobile()

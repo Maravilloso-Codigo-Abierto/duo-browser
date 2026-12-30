@@ -39,15 +39,15 @@ jobs:
           ./Scripts/build-app.sh
 
       - name: Package app
-        run: |
-          VERSION="$(cat dist/version.txt)"
-          ditto -c -k --keepParent dist/DuoBrowser.app "dist/DuoBrowser-${VERSION}.zip"
+        run: ./Scripts/package-app.sh
 
       - name: Upload app
         uses: actions/upload-artifact@v4
         with:
           name: DuoBrowser-${{ github.run_number }}
-          path: dist/DuoBrowser-*.zip
+          path: |
+            dist/DuoBrowser-*.zip
+            dist/DuoBrowser-*.dmg
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -64,7 +64,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ github.ref_name }}" dist/DuoBrowser-*.zip \
+          gh release create "${{ github.ref_name }}" dist/DuoBrowser-*.zip dist/DuoBrowser-*.dmg \
             --repo "$GITHUB_REPOSITORY" \
             --title "Duo Browser ${{ github.ref_name }}" \
             --generate-notes

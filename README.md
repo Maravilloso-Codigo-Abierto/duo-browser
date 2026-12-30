@@ -37,6 +37,36 @@ The bundle uses `Resources/AppIcon.icns` through `CFBundleIconFile`.
 The version comes from the latest git tag (for example `v1.2.0` gives version `1.2.0`).
 You can also set it with `APP_VERSION=1.2.0 BUILD_NUMBER=5 ./Scripts/build-app.sh`.
 
+### Make a DMG and zip
+
+```sh
+./Scripts/package-app.sh
+```
+
+This writes `dist/DuoBrowser-<version>.zip` and `dist/DuoBrowser-<version>.dmg`.
+
+### Install the app
+
+Open the DMG, then drag `DuoBrowser.app` into `Applications`.
+You can also install from the terminal:
+
+```sh
+./Scripts/install.sh
+```
+
+The script copies the app into `/Applications`.
+Use `DEST_DIR=~/Applications ./Scripts/install.sh` to install for one user only.
+The app is signed with a local (ad-hoc) signature and is not notarized.
+If macOS blocks the first launch, right-click `DuoBrowser.app` and choose **Open**.
+
+## Software Updates
+
+Duo Browser checks GitHub Releases for a new version once a day.
+Choose **Check for Updates…** in the Options menu to check now.
+On a new version, choose **Install and Relaunch**.
+The app downloads the release zip, replaces itself, and opens again.
+If the app is in a folder that you cannot write to, the update fails and shows a message.
+
 ## Releases and Versioning
 
 GitHub Actions runs the tests and builds `DuoBrowser.app` on every push and pull request.
@@ -47,7 +77,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-The workflow sets the app version from the tag and attaches `DuoBrowser-<version>.zip` to a GitHub release.
+The workflow sets the app version from the tag and attaches `DuoBrowser-<version>.dmg` (to install) and `DuoBrowser-<version>.zip` (to update) to a GitHub release.
 
 ## Run the UI Checks
 
