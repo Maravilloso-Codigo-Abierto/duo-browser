@@ -173,6 +173,17 @@ struct ContentView: View {
                     .onTapGesture {
                         store.selectTab(tab.id)
                     }
+                    .draggable(tab.id.uuidString)
+                    .dropDestination(for: String.self) { items, _ in
+                        guard let draggedString = items.first,
+                              let draggedID = UUID(uuidString: draggedString),
+                              let from = store.tabs.firstIndex(where: { $0.id == draggedID }),
+                              let to = store.tabs.firstIndex(where: { $0.id == tab.id }),
+                              from != to else { return false }
+                        let destination = from < to ? to + 1 : to
+                        store.moveTab(from: IndexSet(integer: from), to: destination)
+                        return true
+                    }
                 }
 
                 Button {

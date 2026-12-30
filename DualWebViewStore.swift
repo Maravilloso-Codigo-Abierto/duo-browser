@@ -297,6 +297,12 @@ final class DualWebViewStore: ObservableObject {
         scheduleSave()
     }
 
+    func moveTab(from source: IndexSet, to destination: Int) {
+        guard !source.isEmpty, destination >= 0, destination <= tabs.count else { return }
+        tabs.move(fromOffsets: source, toOffset: destination)
+        scheduleSave()
+    }
+
     func selectTab(_ id: UUID) {
         guard let tab = tabs.first(where: { $0.id == id }) else { return }
         selectedTabID = id

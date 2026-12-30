@@ -51,6 +51,26 @@ final class DuoBrowserUITests: XCTestCase {
         XCTAssertEqual(store.selectedTabID, firstTabID)
     }
 
+    // MARK: - Tab order
+
+    func testTabsCanBeReordered() {
+        let store = makeStore(startingAt: "/index")
+        let firstID = store.selectedTabID
+        store.addTab()
+        let secondID = store.selectedTabID
+        store.urlText = server.url("/page2")
+        store.loadAddressBar()
+        XCTAssertTrue(waitForPaths(store, desktop: "/page2", mobile: "/page2"))
+
+        XCTAssertEqual(store.tabs.map(\.id), [firstID, secondID])
+
+        store.moveTab(from: IndexSet(integer: 1), to: 0)
+        XCTAssertEqual(store.tabs.map(\.id), [secondID, firstID])
+
+        store.moveTab(from: IndexSet(integer: 0), to: 2)
+        XCTAssertEqual(store.tabs.map(\.id), [firstID, secondID])
+    }
+
     // MARK: - Sync navigation
 
     func testSyncNavigationFromDesktopAndMobile() {
