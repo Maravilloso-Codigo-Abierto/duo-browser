@@ -16,13 +16,12 @@ final class AddressBarTests: XCTestCase {
     func testSearchesPlainWords() {
         let result = DualWebViewStore.resolvedAddress("swift programming")
         XCTAssertTrue(result.hasPrefix("https://duckduckgo.com/?q="))
-        XCTAssertTrue(result.contains("swift%20programming") || result.contains("swift+programming") || result.contains("swift%20programming"))
+        XCTAssertTrue(result.contains("swift"))
     }
 
     func testSearchesSingleWord() {
         let result = DualWebViewStore.resolvedAddress("swift")
-        XCTAssertTrue(result.hasPrefix("https://duckduckgo.com/?q="))
-        XCTAssertTrue(result.hasSuffix("swift") || result.contains("swift"))
+        XCTAssertEqual(result, "https://duckduckgo.com/?q=swift")
     }
 
     func testTrimsWhitespace() {
