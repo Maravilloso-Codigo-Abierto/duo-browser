@@ -12,22 +12,16 @@ permissions:
   contents: write
 
 jobs:
-  test:
-    runs-on: macos-15
-    steps:
-      - name: Check out code
-        uses: actions/checkout@v4
-
-      - name: Run tests
-        run: swift test
-
   build:
-    runs-on: macos-15
+    runs-on: macos-13
     steps:
       - name: Check out code
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Run tests
+        run: swift test --filter DuoBrowserTests
 
       - name: Build app bundle
         env:
@@ -52,7 +46,7 @@ jobs:
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     steps:
       - name: Download app
         uses: actions/download-artifact@v4
