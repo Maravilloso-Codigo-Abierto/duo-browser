@@ -171,9 +171,9 @@ struct ContentView: View {
                             .fill(tab.id == store.selectedTabID ? Color.accentColor.opacity(0.25) : Color.clear)
                     )
                     .contentShape(Rectangle())
-                    .onTapGesture {
+                    .simultaneousGesture(TapGesture().onEnded {
                         store.selectTab(tab.id)
-                    }
+                    })
                     .onDrag {
                         draggedTabID = tab.id
                         return NSItemProvider(object: tab.id.uuidString as NSString)
