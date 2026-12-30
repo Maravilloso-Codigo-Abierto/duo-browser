@@ -206,38 +206,19 @@ struct ContentView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
                 ForEach(store.tabs) { tab in
-                    HStack(spacing: 4) {
-                        if store.isTabLoading(tab) {
-                            ProgressView()
-                                .controlSize(.small)
-                                .scaleEffect(0.6)
-                                .frame(width: 12, height: 12)
-                        }
-                        Text(tab.title)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .frame(maxWidth: 160, alignment: .leading)
-                        Button {
-                            store.closeTab(tab.id)
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 9, weight: .bold))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(tab.id == store.selectedTabID ? Color.accentColor.opacity(0.25) : Color.clear)
+                    TabItemView(
+                        tab: tab,
+                        isSelected: tab.id == store.selectedTabID,
+                        isLoading: store.isTabLoading(tab),
+                        isDragging: draggedTabID == tab.id,
+                        onSelect: { store.selectTab(tab.id) },
+                        onClose: { store.closeTab(tab.id) }
                     )
-                    .contentShape(Rectangle())
-                    .simultaneousGesture(TapGesture().onEnded {
-                        store.selectTab(tab.id)
-                    })
                     .onDrag {
                         draggedTabID = tab.id
                         return NSItemProvider(object: tab.id.uuidString as NSString)
+                    } preview: {
+                        TabDragPreview(title: tab.title)
                     }
                     .onDrop(of: [.plainText], delegate: TabDropDelegate(tab: tab, store: store, draggedTabID: $draggedTabID))
                 }
@@ -250,6 +231,7 @@ struct ContentView: View {
                 .buttonStyle(.plain)
                 .padding(.horizontal, 6)
             }
+            .onDrop(of: [.plainText], delegate: TabBarBackgroundDropDelegate(draggedTabID: $draggedTabID))
             .padding(.horizontal, 8)
             .padding(.leading, 72)
             .padding(.vertical, 6)
@@ -401,6 +383,79 @@ private struct MobilePaneView: View {
     }
 }
 
+private struct TabItemView: View {
+    let tab: BrowserTab
+    let isSelected: Bool
+    let isLoading: Bool
+    let isDragging: Bool
+    let onSelect: () -> Void
+    let onClose: () -> Void
+
+    @State private var isHovered = false
+
+    private var background: Color {
+        if isSelected { return Color.accentColor.opacity(0.25) }
+        if isHovered { return Color.primary.opacity(0.08) }
+        return .clear
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if isLoading {
+                ProgressView()
+                    .controlSize(.small)
+                    .scaleEffect(0.6)
+                    .frame(width: 12, height: 12)
+            }
+            Text(tab.title)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: 160, alignment: .leading)
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(
+            RoundedRectangle(cornerRadius: 6)
+                .fill(background)
+        )
+        .contentShape(Rectangle())
+        .opacity(isDragging ? 0.45 : 1)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovered)
+        .animation(.easeOut(duration: 0.12), value: isSelected)
+        .simultaneousGesture(TapGesture().onEnded {
+            onSelect()
+        })
+    }
+}
+
+private struct TabDragPreview: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(.system(size: 12))
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color(nsColor: .windowBackgroundColor))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .stroke(Color.accentColor.opacity(0.5), lineWidth: 1)
+            )
+            .frame(maxWidth: 180)
+    }
+}
+
 struct TabDropDelegate: DropDelegate {
     let tab: BrowserTab
     let store: DualWebViewStore
@@ -410,8 +465,23 @@ struct TabDropDelegate: DropDelegate {
         guard let draggedID = draggedTabID, draggedID != tab.id,
               let from = store.tabs.firstIndex(where: { $0.id == draggedID }),
               let to = store.tabs.firstIndex(where: { $0.id == tab.id }) else { return }
-        store.moveTab(from: IndexSet(integer: from), to: from < to ? to + 1 : to)
+        withAnimation(.easeInOut(duration: 0.18)) {
+            store.moveTab(from: IndexSet(integer: from), to: from < to ? to + 1 : to)
+        }
     }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggedTabID = nil
+        return true
+    }
+}
+
+struct TabBarBackgroundDropDelegate: DropDelegate {
+    @Binding var draggedTabID: UUID?
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
         DropProposal(operation: .move)
